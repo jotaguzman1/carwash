@@ -112,18 +112,27 @@ nav button.on::after{display:none}
 @keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 #app.enter>*{animation:up .3s ease both}
 @media(prefers-reduced-motion:reduce){#app.enter>*{animation:none}}
+body{padding-bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));z-index:6;width:calc(100% - 32px);max-width:420px;min-height:54px;border-radius:30px;font-size:16px;letter-spacing:.08em;background:linear-gradient(180deg,#ee2a3b,#c41424);border:0;box-shadow:0 10px 26px #e11d2e55,0 0 0 1px #ffffff1a inset;display:flex;align-items:center;justify-content:center;gap:8px}
+.fab:active{transform:translateX(-50%) scale(.98)}
+.fab svg{width:22px;height:22px}
+#toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+summary{cursor:pointer;font-weight:700;padding:6px 0}
+.chips button small{color:#ffffffb0;font-weight:500}
 </style>
 </head>
 <body>
 <h1>CARWASH <b>CONTROL</b></h1>
 <p class="sub" id="sub"></p>
 <div id="app"></div>
+<button class="fab" onclick="qa()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>AGREGAR RÁPIDO</button>
 <nav id="nav"></nav>
 <div id="modal" class="modal" hidden></div>
 <div id="toast"></div>
 <script>
 const KEY='carwash_control_v1';
-const DEF={v:2,commission:40,managerPct:60,catalog:[["Moto",20],["Auto",30],["Small SUV",35],["SUV",45],["Pickup",35],["Large Pickup",45],["Small Van",30],["Mini Van",45],["Work Van",45],["Passenger Van",60]].map(([n,p])=>({n,p:p*100})),vehicles:[],cash:[]};
+try{const raw=localStorage.getItem(KEY);if(raw&&!localStorage.getItem(KEY+'_pre3'))localStorage.setItem(KEY+'_pre3',raw)}catch(e){}
+const DEF={v:3,commission:40,managerPct:60,goals:{week:0,month:0},savings:[],catalog:[["Moto",20],["Auto",30],["Small SUV",35],["SUV",45],["Pickup",35],["Large Pickup",45],["Small Van",30],["Mini Van",45],["Work Van",45],["Passenger Van",60]].map(([n,p])=>({n,p:p*100})),vehicles:[],cash:[]};
 let storageOK=true;
 function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);return Object.assign(JSON.parse(JSON.stringify(DEF)),d)}}catch(e){storageOK=false}return JSON.parse(JSON.stringify(DEF))}
 let S=load();
@@ -194,7 +203,7 @@ inicio(){
   <div class="card kpi acc"><div class="lbl">Comisión (${S.commission}%)</div><div class="num">${money(d.comm)}</div><div class="cap">Acumulada · aún no cobrada</div></div>
   <div class="card kpi"><div class="lbl">Propinas efectivo</div><div class="num">${money(d.tipCash)}</div><div class="cap">Recibidas en mano</div></div>
   <div class="card kpi"><div class="lbl">Propinas tarjeta</div><div class="num">${money(d.tipCard)}</div><div class="cap">Se cobran con el pago semanal</div></div></div>
-  ${empty}
+  ${bkWarn()}${empty}
   <div class="qa"><button class="pri" onclick="go('vehiculos')">${ICON.plus}Registrar vehículo</button><div class="qg"><button class="${new Date().getHours()>=19?'due':''}" onclick="go('cierre')">${ICON.cierre}<span>Cierre del día</span><small>${new Date().getHours()>=19?'Hora de cerrar':'Entrega '+money(closeDay(inRange(t,t),S.managerPct).deliver)}</small></button><button onclick="go('dinero')">${ICON.dinero}<span>Mi dinero</span></button><button onclick="go('stats')">${ICON.stats}<span>Análisis</span></button></div></div>
   <h2>Resumen semanal</h2><div class="card"><div class="lbl">${fmt(ws)} al ${fmt(addD(ws,6))}</div>
   <div class="row"><span>Vehículos</span><b>${w.n}</b></div>
@@ -204,7 +213,7 @@ inicio(){
   <div class="row"><span>Total de la semana</span><b class="red">${money(w.total)}</b></div></div>`},
 vehiculos(){
   const seg=(n,a,b)=>`<div class="seg"><button class="${F[n]==='cash'?'on':''}" onclick="setSeg('${n}','cash',this)">${a}</button><button class="${F[n]==='card'?'on':''}" onclick="setSeg('${n}','card',this)">${b}</button></div>`;
-  const list=[...S.vehicles].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).slice(0,60);
+  const list=S.vehicles.filter(v=>!QS||(v.desc+' '+v.date).toLowerCase().includes(QS.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).slice(0,60);
   return `<div class="card"><h2 style="margin-top:0">Nuevo vehículo</h2>
   <div class="lbl">Toca para llenar precio (catálogo editable)</div>
   <div class="chips">${S.catalog.map((c,i)=>`<button onclick="pick(${i})">${esc(c.n)} ${money(c.p).replace('.00','')}</button>`).join('')}</div>
@@ -217,7 +226,7 @@ vehiculos(){
   <label>Pago de la propina</label>${seg('tipPay','Efectivo','Tarjeta')}
   <div class="err" id="err"></div>
   <button class="pri" onclick="addV()">Guardar vehículo</button></div>
-  <h2>Historial</h2><div class="card">${list.length?list.map(v=>`<div class="item">${typeof v.photo==='string'?`<img class="thumb" style="visibility:hidden" data-p="${v.photo}" alt="" onclick="showP('${v.photo}')">`:''}<div style="flex:1"><b>${esc(v.desc)}</b><small>${fmt(v.date)} · ${money(v.price)} ${v.pay==='cash'?'efectivo':'tarjeta'} · comisión ${money(comm(v))}${v.fee?` · cargo ${money(v.fee)}`:''}${v.tip?` · propina ${money(v.tip)} ${v.tipPay==='cash'?'efectivo':'tarjeta'}`:''}</small></div><button class="sm ${armed==='v'+v.id?'pri':''}" style="${armed==='v'+v.id?'width:auto;margin:0':''}" onclick="del('v','${v.id}')">${armed==='v'+v.id?'¿Seguro?':'Borrar'}</button></div>`).join(''):'<div class="empty">Sin registros todavía.</div>'}</div>`},
+  <h2>Historial</h2><input placeholder="Buscar vehículo o fecha…" value="${esc(QS)}" onchange="qsv(this.value)" style="margin-bottom:10px"><div class="card">${list.length?list.map(v=>`<div class="item">${typeof v.photo==='string'?`<img class="thumb" style="visibility:hidden" data-p="${v.photo}" alt="" onclick="showP('${v.photo}')">`:''}<div style="flex:1"><b>${esc(v.desc)}</b><small>${fmt(v.date)} · ${money(v.price)} ${v.pay==='cash'?'efectivo':'tarjeta'} · comisión ${money(comm(v))}${v.fee?` · cargo ${money(v.fee)}`:''}${v.tip?` · propina ${money(v.tip)} ${v.tipPay==='cash'?'efectivo':'tarjeta'}`:''}</small></div><button class="sm" onclick="qa('${v.id}')">Editar</button><button class="sm ${armed==='v'+v.id?'pri':''}" style="${armed==='v'+v.id?'width:auto;margin:0':''}" onclick="del('v','${v.id}')">${armed==='v'+v.id?'¿Seguro?':'Borrar'}</button></div>`).join(''):'<div class="empty">Sin registros todavía.</div>'}</div>`},
 dinero(){
   const t=today(),ws=wkStart(t),we=addD(ws,6),w=sum(inRange(ws,we));
   const cw=S.cash.filter(c=>c.date>=ws&&c.date<=we).reduce((a,c)=>a+c.amount,0);
@@ -236,16 +245,22 @@ dinero(){
   <label>Monto (USD)</label><input id="ca" inputmode="decimal" placeholder="0.00">
   <label>Nota (opcional)</label><input id="cn" placeholder="Ej: salida del turno" autocomplete="off">
   <div class="err" id="err"></div><button class="pri" onclick="addC()">Guardar retiro</button></div>
-  <div class="card">${list.length?list.map(c=>`<div class="item"><div><b>${money(c.amount)}</b><small>${fmt(c.date)}${c.note?' · '+esc(c.note):''}</small></div><button class="sm ${armed==='c'+c.id?'pri':''}" style="${armed==='c'+c.id?'width:auto;margin:0':''}" onclick="del('c','${c.id}')">${armed==='c'+c.id?'¿Seguro?':'Borrar'}</button></div>`).join(''):'<div class="empty">Aún no registras retiros de efectivo.</div>'}</div>`},
-stats(){
-  const t=today(),ws=wkStart(t),days=[0,1,2,3,4,5,6].map(i=>addD(ws,i));
-  const per=days.map(d=>sum(inRange(d,d))),mx=Math.max(1,...per.map(p=>p.n));
-  const ms=t.slice(0,8)+'01',m=sum(inRange(ms,t.slice(0,8)+'31')),w=sum(inRange(ws,addD(ws,6)));
-  const nm=['L','M','X','J','V','S','D'];
-  return `<h2 style="margin-top:6px">Vehículos por día (semana actual)</h2><div class="card"><div class="bars">${per.map((p,i)=>`<div class="bar">${p.n}<i style="height:${Math.round(p.n/mx*100)}%"></i>${nm[i]}</div>`).join('')}</div></div>
-  <h2>Semana</h2><div class="card"><div class="row"><span>Vehículos</span><b>${w.n}</b></div><div class="row"><span>Comisión</span><b>${money(w.comm)}</b></div><div class="row"><span>Propinas</span><b>${money(w.tips)}</b></div><div class="row"><span>Promedio por vehículo</span><b>${w.n?money(Math.round(w.comm/w.n)):'—'}</b></div></div>
-  <h2>Este mes</h2><div class="card"><div class="row"><span>Vehículos</span><b>${m.n}</b></div><div class="row"><span>Comisión</span><b>${money(m.comm)}</b></div><div class="row"><span>Propinas</span><b>${money(m.tips)}</b></div><div class="row"><span>Total</span><b class="red">${money(m.total)}</b></div></div>
-  <div class="lbl">Jornadas (tranquilo, normal, movido), metas y reportes llegan en una fase posterior.</div>`},
+  <div class="card">${list.length?list.map(c=>`<div class="item"><div><b>${money(c.amount)}</b><small>${fmt(c.date)}${c.note?' · '+esc(c.note):''}</small></div><button class="sm ${armed==='c'+c.id?'pri':''}" style="${armed==='c'+c.id?'width:auto;margin:0':''}" onclick="del('c','${c.id}')">${armed==='c'+c.id?'¿Seguro?':'Borrar'}</button></div>`).join(''):'<div class="empty">Aún no registras retiros de efectivo.</div>'}</div>${goalsBox()}`},
+stats(){const t=today(),cur=wkStart(t),ws=WK||cur,w=weekAgg(ws),p=weekAgg(addD(ws,-7)),g=S.goals||{};
+ const dl=(a,b)=>a===b?'igual que la anterior':(a>b?'▲ ':'▼ ')+money(Math.abs(a-b));
+ const act=w.days.filter(x=>x.n>0),best=act.length?act.reduce((a,b)=>b.comm>a.comm?b:a):null,low=act.length?act.reduce((a,b)=>b.comm<a.comm?b:a):null;
+ const six=[5,4,3,2,1,0].map(i=>weekAgg(addD(ws,-7*i))),mx=Math.max(1,...w.days.map(x=>x.n));
+ const ch=f=>{const m=Math.max(1,...six.map(f));return `<div class="bars">${six.map(x=>`<div class="bar">$${Math.round(f(x)/100)}<i style="height:${Math.round(f(x)/m*100)}%"></i>${fmt(x.ws,{day:'numeric',month:'numeric'})}</div>`).join('')}</div>`};
+ const mo=(s)=>[s.slice(0,8)+'01',iso(new Date(+s.slice(0,4),+s.slice(5,7),0))],[ms,me]=mo(ws),m=sum(inRange(ms,me)),[cm,cme]=mo(t);
+ return `<h2 style="margin-top:6px">Semana</h2><div class="seg"><button onclick="wk(-1)">◀</button><button style="flex:3" disabled>${fmt(ws)} – ${fmt(addD(ws,6))}${ws===cur?' · actual':''}</button><button onclick="wk(1)">▶</button></div>
+ <div class="card" style="margin-top:12px"><div class="row"><span>Vehículos</span><b>${w.s.n}</b></div><div class="row"><span>Ventas de servicios</span><b>${money(w.s.price)}</b></div><div class="row"><span>Mi comisión (${S.commission}%)</span><b class="red">${money(w.s.comm)}</b></div><div class="row"><span>Carwash (${100-S.commission}%)</span><b>${money(w.s.house)}</b></div><div class="row"><span>Propinas efectivo</span><b>${money(w.s.tipCash)}</b></div><div class="row"><span>Propinas tarjeta</span><b>${money(w.s.tipCard)}</b></div></div>
+ <div class="card"><div class="lbl">Comparada con la semana anterior</div><div class="row"><span>Vehículos</span><b>${w.s.n===p.s.n?'igual':(w.s.n>p.s.n?'▲ ':'▼ ')+Math.abs(w.s.n-p.s.n)}</b></div><div class="row"><span>Comisión</span><b>${dl(w.s.comm,p.s.comm)}</b></div><div class="row"><span>Propinas</span><b>${dl(w.s.tips,p.s.tips)}</b></div>${best?`<div class="row"><span>Mejor día</span><b>${fmt(best.d)} · ${money(best.comm)}</b></div><div class="row"><span>Día más flojo</span><b>${fmt(low.d)} · ${money(low.comm)}</b></div>`:''}</div>
+ <h2>Vehículos por día</h2><div class="card"><div class="bars">${w.days.map(x=>`<div class="bar">${x.n}<i style="height:${Math.round(x.n/mx*100)}%"></i>${fmt(x.d,{weekday:'narrow'})}</div>`).join('')}</div></div>
+ <h2>Resumen diario y cierres</h2><div class="card">${w.days.map(x=>`<div class="item" onclick="CD='${x.d}';go('cierre')"><div><b>${fmt(x.d)}</b><small>${x.n} veh. · ventas ${money(x.sales)} · comisión ${money(x.comm)}<br>Cierre: entrego ${money(x.deliver)} · me llevo ${money(x.mine)}</small></div><span>›</span></div>`).join('')}</div>
+ <h2>Evolución · 6 semanas</h2><div class="card"><div class="lbl">Comisión</div>${ch(x=>x.s.comm)}</div><div class="card"><div class="lbl">Propinas</div>${ch(x=>x.s.tips)}</div>
+ <h2>Mes de esta semana</h2><div class="card"><div class="row"><span>Vehículos</span><b>${m.n}</b></div><div class="row"><span>Comisión</span><b>${money(m.comm)}</b></div><div class="row"><span>Propinas</span><b>${money(m.tips)}</b></div></div>
+ <h2>Metas de ahorro</h2><div class="card">${prog('Semana actual',saved(cur,addD(cur,6)),g.week)}${prog('Mes actual',saved(cm,cme),g.month)}<div class="lbl">Solo cuenta el dinero que confirmaste como guardado.</div></div>
+ <details class="card"><summary>Ver los ${w.s.n} vehículos de esta semana</summary>${[...w.l].sort((a,b)=>a.date.localeCompare(b.date)).map(v=>`<div class="item"><div><b>${esc(v.desc)}</b><small>${fmt(v.date)} · ${money(v.price)} ${v.pay==='cash'?'efectivo':'tarjeta'}${v.tip?' · propina '+money(v.tip):''}</small></div></div>`).join('')||'<div class="empty">Sin vehículos.</div>'}</details>`},
 cierre(){const d=CD||today(),r=closeDay(inRange(d,d),S.managerPct),out=S.cash.filter(c=>c.date===d).reduce((a,c)=>a+c.amount,0),row=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`;
   return `<h2 style="margin-top:6px">CIERRE DEL DÍA</h2><div class="seg"><button onclick="cd(-1)">◀</button><button style="flex:3" disabled>${fmt(d,{weekday:'long',day:'numeric',month:'short'})}</button><button onclick="cd(1)">▶</button></div>
   <div class="card" style="margin-top:12px">${row('Total de vehículos',r.n)}${row('Ventas en efectivo',money(r.cashSales))}${row('Ventas con tarjeta',money(r.cardSales))}${row('Mi comisión ('+S.commission+'%)',money(r.comm))}${row('Parte del carwash',money(r.house))}</div>
@@ -285,13 +300,13 @@ function addC(){
   if(isNaN(amount)||amount<=0||amount>9999999)return err('Escribe un monto válido, por ejemplo 80 o 120.50.');
   S.cash.push({id:uid(),date,amount,note});if(save()){render();toast('Retiro guardado')}
 }
-function del(k,id){const key=k+id;if(armed!==key){armed=key;render();return}armed=null;const a=k==='v'?'vehicles':'cash';if(k==='v'){const x=S.vehicles.find(x=>x.id===id);if(x&&typeof x.photo==='string')pdel(x.photo)}S[a]=S[a].filter(x=>x.id!==id);save();render();toast('Borrado')}
+function del(k,id){const key=k+id;if(armed!==key){armed=key;render();return}armed=null;const a=k==='v'?'vehicles':k==='s'?'savings':'cash';if(k==='v'){const x=S.vehicles.find(x=>x.id===id);if(x&&typeof x.photo==='string')pdel(x.photo)}S[a]=S[a].filter(x=>x.id!==id);save();render();toast('Borrado')}
 function setPct(v){const n=parseFloat(String(v).replace(',','.'));if(!isFinite(n)||n<=0||n>100){toast('Escribe un porcentaje entre 1 y 100');render();return}S.commission=n;save();toast('Comisión: '+n+'%')}
 function catN(i,v){v=v.trim();if(!v){toast('El nombre no puede quedar vacío');render();return}S.catalog[i].n=v.slice(0,30);save()}
 function catP(i,v){const c=toC(v);if(isNaN(c)||c<=0){toast('Precio inválido');render();return}S.catalog[i].p=c;save()}
 function catDel(i){S.catalog.splice(i,1);save();render()}
 function catAdd(){S.catalog.push({n:'Nuevo tipo',p:3000});save();render()}
-function genBk(){backupText=JSON.stringify({app:'carwash-control',v:1,data:S});render();toast('Copia generada')}
+function genBk(){try{localStorage.setItem('cwc_bk',Date.now())}catch(e){}backupText=JSON.stringify({app:'carwash-control',v:1,data:S});render();toast('Copia generada')}
 function copyBk(){const t=$('#bk');if(!t.value){toast('Primero genera la copia');return}t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Copiado'),()=>{document.execCommand('copy');toast('Copiado')})}catch(e){document.execCommand('copy');toast('Copiado')}}
 function restBk(){
   try{const o=JSON.parse($('#bk').value);const d=o&&o.data;
@@ -300,6 +315,48 @@ function restBk(){
   catch(e){toast('El texto no es una copia válida')}
 }
 function wipe(){if(armed!=='all'){armed='all';render();return}armed=null;S=JSON.parse(JSON.stringify(DEF));save();render();toast('Datos borrados')}
+/* ===== v3: semanas, agregar rápido, metas ===== */
+let QS='',Q={},WK=null;
+function weekAgg(ws){const l=inRange(ws,addD(ws,6));return{ws,l,s:sum(l),days:[0,1,2,3,4,5,6].map(i=>{const d=addD(ws,i),q=closeDay(inRange(d,d),S.managerPct);return{d,n:q.n,comm:q.comm,tips:q.tipCash+q.tipCard,sales:q.cashSales+q.cardSales,deliver:q.deliver,mine:q.mine}})}}
+function wk(n){WK=addD(WK||wkStart(today()),7*n);render()}
+function qsv(v){QS=v.trim();render()}
+function saved(a,b){return(S.savings||[]).filter(x=>x.date>=a&&x.date<=b).reduce((q,x)=>q+x.amount,0)}
+function prog(l,s,t){if(!t)return `<div class="row"><span>${l}</span><span class="lbl">Sin meta definida</span></div>`;const p=Math.min(100,Math.round(s/t*100));return `<div style="margin:10px 0"><div class="row" style="border:0;padding:0 0 6px"><span>${l}</span><b>${money(s)} de ${money(t)}</b></div><div style="height:10px;border-radius:6px;background:#ffffff14;overflow:hidden"><i style="display:block;height:100%;width:${p}%;background:linear-gradient(90deg,#c41424,#ff4d5e)"></i></div><div class="lbl" style="margin-top:6px">${p}% · faltan ${money(Math.max(0,t-s))}</div></div>`}
+function goalsBox(){const t=today(),ws=wkStart(t),ms=t.slice(0,8)+'01',me=iso(new Date(+t.slice(0,4),+t.slice(5,7),0)),w=sum(inRange(ws,addD(ws,6))),g=S.goals||{week:0,month:0},sug=Math.round(w.tipCash*0.2/100)*100,list=[...(S.savings||[])].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).slice(0,20);
+ return `<h2>Metas y ahorros</h2><div class="card">${prog('Meta semanal',saved(ws,addD(ws,6)),g.week)}${prog('Meta mensual',saved(ms,me),g.month)}
+ <label>Meta semanal (USD)</label><input inputmode="decimal" placeholder="0.00" value="${g.week?(g.week/100).toFixed(2):''}" onchange="setG('week',this.value)">
+ <label>Meta mensual (USD)</label><input inputmode="decimal" placeholder="0.00" value="${g.month?(g.month/100).toFixed(2):''}" onchange="setG('month',this.value)"></div>
+ <div class="card"><b>Confirmar un ahorro</b><div class="lbl" style="margin-top:4px">Solo cuenta lo que realmente guardaste. La comisión y las propinas de tarjeta no cuentan hasta que las cobres.</div>${sug>0?`<button class="ghost" onclick="$('#sa').value='${(sug/100).toFixed(2)}'">Propuesta: ${money(sug)} (20% de tus propinas en efectivo de la semana)</button>`:''}
+ <label>Monto guardado (USD)</label><input id="sa" inputmode="decimal" placeholder="0.00"><label>Nota (opcional)</label><input id="sn" placeholder="Ej: guardé en el banco">
+ <div class="err" id="err"></div><button class="pri" onclick="addS()">Confirmar que lo guardé</button></div>
+ <div class="card"><div class="row"><span>Total ahorrado confirmado</span><b>${money((S.savings||[]).reduce((q,x)=>q+x.amount,0))}</b></div>${list.map(x=>`<div class="item"><div><b>${money(x.amount)}</b><small>${fmt(x.date)}${x.note?' · '+esc(x.note):''}</small></div><button class="sm ${armed==='s'+x.id?'pri':''}" style="${armed==='s'+x.id?'width:auto;margin:0':''}" onclick="del('s','${x.id}')">${armed==='s'+x.id?'¿Seguro?':'Borrar'}</button></div>`).join('')}</div>`}
+function setG(k,v){const c=String(v).trim()===''?0:toC(v);if(isNaN(c)||c<0){toast('Cantidad no válida');render();return}S.goals=Object.assign({week:0,month:0},S.goals);S.goals[k]=c;save();render();toast('Meta guardada')}
+function addS(){const a=toC($('#sa').value),n=($('#sn').value||'').trim().slice(0,60);if(isNaN(a)||a<=0||a>99999999)return err('Escribe cuánto guardaste, por ejemplo 20 o 45.50.');S.savings=S.savings||[];S.savings.push({id:uid(),date:today(),amount:a,note:n});if(save()){render();toast('Ahorro confirmado')}}
+function bkWarn(){if(!S.vehicles.length)return '';let t=0;try{t=+localStorage.getItem('cwc_bk')||0}catch(e){}if(t&&(Date.now()-t)/36e5<24)return '';return `<div class="warn" onclick="go('config')">${t?'Hace más de un día sin copia de seguridad.':'Aún no has hecho una copia de seguridad.'} Toca aquí para hacerla en Ajustes.</div>`}
+const sg=(k,l,v)=>`<button class="${Q[k]===v?'on':''}" onclick="Q.${k}='${v}';qr()">${l}</button>`;
+function qa(id){const e=id?S.vehicles.find(v=>v.id===id):null;let L={};try{L=JSON.parse(localStorage.getItem('cwc_last')||'{}')}catch(x){}
+ Q=e?{id:e.id,date:e.date,desc:e.desc,price:(e.price/100).toFixed(2),pay:e.pay,tip:e.tip?(e.tip/100).toFixed(2):'',tipPay:e.tipPay}:{date:today(),desc:L.t||'',price:L.p||'',pay:L.pay||'cash',tip:'',tipPay:'cash',force:0};qr()}
+function qt(i){const c=S.catalog[i];if(!Q.desc||S.catalog.some(x=>x.n===Q.desc))Q.desc=c.n;Q.price=(c.p/100).toFixed(2);qr()}
+function qtip(n){Q.tip=n?n.toFixed(2):'';qr()}
+function qr(){const e=Q.id;$('#modal').innerHTML=`<div class="card"><h2 style="margin-top:0">${e?'Corregir vehículo':'Agregar rápido'}</h2>
+ <div class="chips">${S.catalog.map((c,i)=>`<button class="${Q.desc===c.n?'on':''}" onclick="qt(${i})">${esc(c.n)}<br><small>${money(c.p).replace('.00','')}</small></button>`).join('')}</div>
+ <label>Vehículo o detalle</label><input id="qd" value="${esc(Q.desc)}" oninput="Q.desc=this.value" placeholder="Ej: Auto gris">
+ <label>Precio del servicio (USD)</label><input id="qp" inputmode="decimal" value="${esc(Q.price)}" oninput="Q.price=this.value" placeholder="0.00">
+ <label>Pago del servicio</label><div class="seg">${sg('pay','Efectivo','cash')}${sg('pay','Tarjeta','card')}</div>
+ <label>Propina</label><div class="tips">${[5,10,15,20,25,30].map(n=>`<button class="${+Q.tip===n?'on':''}" onclick="qtip(${n})">$${n}</button>`).join('')}<button class="${Q.tip===''?'on':''}" onclick="qtip(0)">Sin</button></div>
+ <input id="qt" inputmode="decimal" placeholder="Otra cantidad" value="${esc(Q.tip)}" oninput="Q.tip=this.value" style="margin-top:8px">
+ <label>Pago de la propina</label><div class="seg">${sg('tipPay','Efectivo','cash')}${sg('tipPay','Tarjeta','card')}</div>
+ ${e?`<label>Fecha</label><input type="date" value="${Q.date}" onchange="Q.date=this.value">`:''}
+ <div class="err" id="qe"></div><button class="pri" onclick="qs()">${Q.force?'Guardar de todos modos':(e?'Guardar cambios':'Guardar')}</button><button class="ghost" onclick="$('#modal').hidden=true">Cancelar</button></div>`;$('#modal').hidden=false}
+function qs(){const price=toC(Q.price),tr=String(Q.tip).trim(),tip=tr===''?0:toC(tr),desc=String(Q.desc).trim(),er=m=>{$('#qe').textContent=m};
+ if(!desc)return er('Elige o escribe el tipo de vehículo.');
+ if(isNaN(price)||price<=0||price>999999)return er('Escribe el precio, por ejemplo 35 o 35.50.');
+ if(isNaN(tip)||tip>999999)return er('La propina no es válida. Elige un botón o escribe una cantidad.');
+ if(Q.id){const v=S.vehicles.find(x=>x.id===Q.id);if(!v)return;Object.assign(v,{desc:desc.slice(0,80),price,pay:Q.pay,tip,tipPay:Q.tipPay});if(Q.date)v.date=Q.date;if(save()){$('#modal').hidden=true;render();toast('Cambios guardados')}return}
+ const rec={id:uid(),date:Q.date,desc:desc.slice(0,80),price,fee:0,total:0,pay:Q.pay,tip,tipPay:Q.tipPay,pct:S.commission,photo:0};
+ if(dupOf(rec)&&!Q.force){Q.force=1;qr();er('Ya hay un vehículo igual ese día. Si es otro, toca "Guardar de todos modos".');return}
+ try{localStorage.setItem('cwc_last',JSON.stringify({t:desc,p:Q.price,pay:Q.pay}))}catch(e){}
+ commit(rec)}
 render();
 try{if(!localStorage.getItem(KEY))pget('mirror').then(r=>{if(r&&JSON.parse(r).vehicles){localStorage.setItem(KEY,r);S=load();render();toast('Datos recuperados')}}).catch(()=>{})}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
