@@ -136,6 +136,8 @@ nav button.on{background:#2563eb2b}
 .ck.on{background:#2dd4bf;border-color:#2dd4bf}
 .ring{position:relative;width:112px;height:112px;flex:none}
 .pb{height:10px;border-radius:5px;background:#ffffff14;overflow:hidden}
+.dayh{position:sticky;top:env(safe-area-inset-top,0px);z-index:4;background:#0b0f14f2;padding:12px 2px 8px;margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.dayh b{font-size:19px}.dayh span{font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -228,10 +230,10 @@ inicio(){const t=today(),ws=wkStart(t),ms=t.slice(0,8)+'01',me=iso(new Date(+t.s
  <h2>Mi semana</h2><div class="card"><div class="row"><span>Cheque estimado del lunes</span><b>${money(w.comm+w.tipCard)}</b></div>${ge?prog('Meta de ganancias',w.comm+w.tipCard,ge):''}<div class="lbl" style="margin-top:6px">Es dinero acumulado: aún no lo has cobrado.</div></div>
  ${best>0?`<div class="card"><div class="row" style="border:0;padding:0 0 8px"><span>Hoy contra tu mejor día</span><b>${money(d.comm)} de ${money(best)}</b></div><div class="pb"><i style="display:block;height:100%;width:${Math.min(100,Math.round(d.comm/best*100))}%;background:#60a5fa"></i></div></div>`:''}
  ${gm?`<div class="card">${prog('Meta de ahorro del mes',saved(ms,me),gm)}</div>`:''}`},
-mas(){const b=(k,i,t,s)=>`<button class="mb" onclick="go('${k}')">${ICON[i]}<span><b>${t}</b><small>${s}</small></span><i>›</i></button>`;return `<h2 style="margin-top:6px">Más</h2>${b('cierre','cierre','Cierre del día','Entrega al manager y resumen del día')}${b('stats','stats','Análisis','Semanas, comparaciones y gráficos')}${b('config','config','Ajustes','Precios, metas y copia de seguridad')}<div class="lbl" style="text-align:center;margin-top:18px">CARWASH CONTROL · versión 4</div>`},
+mas(){const b=(k,i,t,s)=>`<button class="mb" onclick="go('${k}')">${ICON[i]}<span><b>${t}</b><small>${s}</small></span><i>›</i></button>`;return `<h2 style="margin-top:6px">Más</h2>${b('cierre','cierre','Cierre del día','Entrega al manager y resumen del día')}${b('stats','stats','Análisis','Semanas, comparaciones y gráficos')}${b('config','config','Ajustes','Precios, metas y copia de seguridad')}<div class="lbl" style="text-align:center;margin-top:18px">CARWASH CONTROL · versión 4.1</div>`},
 vehiculos(){
   const seg=(n,a,b)=>`<div class="seg"><button class="${F[n]==='cash'?'on':''}" onclick="setSeg('${n}','cash',this)">${a}</button><button class="${F[n]==='card'?'on':''}" onclick="setSeg('${n}','card',this)">${b}</button></div>`;
-  const list=S.vehicles.filter(v=>!QS||(v.desc+' '+v.date).toLowerCase().includes(QS.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).slice(0,60);
+  const list=S.vehicles.filter(v=>!QS||(v.desc+' '+v.date).toLowerCase().includes(QS.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).slice(0,300);
   return `<div class="card"><h2 style="margin-top:0">Nuevo vehículo</h2>
   <div class="lbl">Toca para llenar precio (catálogo editable)</div>
   <div class="chips">${S.catalog.map((c,i)=>`<button onclick="pick(${i})">${esc(c.n)} ${money(c.p).replace('.00','')}</button>`).join('')}</div>
@@ -244,7 +246,7 @@ vehiculos(){
   <label>Pago de la propina</label>${seg('tipPay','Efectivo','Tarjeta')}
   <div class="err" id="err"></div>
   <button class="pri" onclick="addV()">Guardar vehículo</button></div>
-  <h2>Historial</h2><input placeholder="Buscar vehículo o fecha…" value="${esc(QS)}" onchange="qsv(this.value)" style="margin-bottom:10px"><div class="card">${list.length?list.map(v=>`<div class="item">${typeof v.photo==='string'?`<img class="thumb" style="visibility:hidden" data-p="${v.photo}" alt="" onclick="showP('${v.photo}')">`:''}<div style="flex:1"><b>${esc(v.desc)}</b><small>${fmt(v.date)} · ${money(v.price)} ${v.pay==='cash'?'efectivo':'tarjeta'} · comisión ${money(comm(v))}${v.fee?` · cargo ${money(v.fee)}`:''}${v.tip?` · propina ${money(v.tip)} ${v.tipPay==='cash'?'efectivo':'tarjeta'}`:''}</small></div><button class="sm" onclick="qa('${v.id}')">Editar</button><button class="sm ${armed==='v'+v.id?'pri':''}" style="${armed==='v'+v.id?'width:auto;margin:0':''}" onclick="del('v','${v.id}')">${armed==='v'+v.id?'¿Seguro?':'Borrar'}</button></div>`).join(''):'<div class="empty">Sin registros todavía.</div>'}</div>`},
+  <h2>Historial</h2><input placeholder="Buscar vehículo o fecha…" value="${esc(QS)}" onchange="qsv(this.value)" style="margin-bottom:10px">${histDays(list)}`},
 dinero(){
   const t=today(),ws=wkStart(t),we=addD(ws,6),w=sum(inRange(ws,we));
   const cw=S.cash.filter(c=>c.date>=ws&&c.date<=we).reduce((a,c)=>a+c.amount,0);
@@ -383,6 +385,10 @@ function tgl(i){const k='cwc_c'+today();let a=[];try{a=JSON.parse(lsg(k)||'[]')}
 function skipSave(){lss('cwc_skip',today());render()}
 function quickSave(c){S.savings=S.savings||[];S.savings.push({id:uid(),date:today(),amount:c,note:'Propuesta de Hoy'});lss('cwc_skip',today());if(save()){render();toast('Ahorro confirmado: '+money(c))}}
 function setGN(v){v=String(v).trim();const n=parseInt(v,10);if(v!==''&&(!isFinite(n)||n<0||n>200)){toast('Escribe un número entre 0 y 200');render();return}S.goals=Object.assign({week:0,month:0},S.goals);S.goals.dayVeh=v===''?0:n;save();render();toast('Meta guardada')}
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function vrow(v){return `<div class="item">${typeof v.photo==='string'?`<img class="thumb" style="visibility:hidden" data-p="${v.photo}" alt="" onclick="showP('${v.photo}')">`:''}<div style="flex:1"><b>${esc(v.desc)}</b><small>${money(v.price)} ${v.pay==='cash'?'efectivo':'tarjeta'} · comisión ${money(comm(v))}${v.fee?` · cargo ${money(v.fee)}`:''}${v.tip?` · propina ${money(v.tip)} ${v.tipPay==='cash'?'efectivo':'tarjeta'}`:''}</small></div><button class="sm" onclick="qa('${v.id}')">Editar</button><button class="sm ${armed==='v'+v.id?'pri':''}" style="${armed==='v'+v.id?'width:auto;margin:0':''}" onclick="del('v','${v.id}')">${armed==='v'+v.id?'¿Seguro?':'Borrar'}</button></div>`}
+function histDays(list){if(!list.length)return '<div class="card"><div class="empty">Sin registros todavía.</div></div>';const g={},o=[];list.forEach(v=>{if(!g[v.date]){g[v.date]=[];o.push(v.date)}g[v.date].push(v)});
+ return o.map(d=>{const s=sum(g[d]);return `<div class="dayh"><b>${cap(fmt(d,{weekday:'long',day:'numeric',month:'long'}))}${d===today()?' · Hoy':''}</b><span>${s.n} vehículo${s.n===1?'':'s'} · ventas ${money(s.price)} · comisión ${money(s.comm)}</span></div><div class="card">${g[d].map(vrow).join('')}</div>`}).join('')}
 render();
 try{if(!localStorage.getItem(KEY))pget('mirror').then(r=>{if(r&&JSON.parse(r).vehicles){localStorage.setItem(KEY,r);S=load();render();toast('Datos recuperados')}}).catch(()=>{})}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
